@@ -32,7 +32,7 @@ end
 
 local function escapeJSON(value)
     -- Escape ~ so the IPC separator never occurs inside a JSON string.
-    return (gsub(tostring(value), '[%z\1-\31"\\~]', escapeChar))
+    return (gsub(tostring(value), '[%z%c"\\~]', escapeChar))
 end
 
 local function export()

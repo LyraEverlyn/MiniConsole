@@ -8,16 +8,11 @@ namespace MiniConsole.Services
         {
             string appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
 
-            foreach (string folder in settings.TargetDataFolders)
-            {
-                string candidatePath = Path.Combine(appDataPath, folder, "data", "ss", "TriggerScript.log");
-                if (File.Exists(candidatePath))
-                {
-                    return candidatePath;
-                }
-            }
-
-            return null;
+            return settings.TargetDataFolders
+                .Select(folder => Path.Combine(appDataPath, folder, "data", "ss", "TriggerScript.log"))
+                .Where(File.Exists)
+                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .FirstOrDefault();
         }
     }
 }

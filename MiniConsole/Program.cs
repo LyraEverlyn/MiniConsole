@@ -30,7 +30,6 @@ class Program
             return;
         }
 
-        ConsoleRenderer.PrintBanner(logPath, settings.RemoveLogTags, settings.PollIntervalMs);
 
         using var streamManager = new JsonStreamManager();
         var monitorService = new LogMonitorService(settings, streamManager);

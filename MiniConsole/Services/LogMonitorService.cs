@@ -25,6 +25,7 @@ namespace MiniConsole.Services
                 _settings.ReadBufferSize);
 
             long lastReadPosition = fs.Length;
+            ConsoleRenderer.PrintBanner(logFilePath, _settings.RemoveLogTags, _settings.PollIntervalMs);
             string incompleteLineBuffer = string.Empty;
             byte[] readBuffer = new byte[_settings.ReadBufferSize];
 
