@@ -6,6 +6,7 @@ namespace MiniConsole.Models
 {
     public class JsonStreamState : IDisposable
     {
+        public System.Diagnostics.Stopwatch Elapsed { get; } = System.Diagnostics.Stopwatch.StartNew();
         public StreamWriter Writer { get; }
         public string FilePath { get; }
         public bool IsFirstItem { get; set; } = true;
@@ -17,18 +18,6 @@ namespace MiniConsole.Models
             FilePath = filePath;
         }
 
-        public void Dispose()
-        {
-            try
-            {
-                Writer.Flush();
-                Writer.Close();
-                Writer.Dispose();
-            }
-            catch
-            {
-                // Suppress I/O errors during shutdown
-            }
-        }
+        public void Dispose() => Writer.Dispose();
     }
 }

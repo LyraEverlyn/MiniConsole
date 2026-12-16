@@ -21,117 +21,32 @@ All engine commands must start with the `@@` prefix and use the pipe character (
 | :--- | :--- | :--- |
 | **Open JSON** | `@@OPEN_JSON\|<Key>\|<FullPath>` | Creates a new JSON file and writes the opening `[` bracket. |
 | **Write JSON** | `@@JSON_BATCH\|<Key>\|{...}~~{...}` | Appends one or more JSON objects separated by `~~`. |
-| **Progress** | `@@PROG\|<Current>\|<Total>\|<Found>` | Updates the console progress bar and window title. |
-| **Clear Log** | `@@CLEAR_LOG` | Truncates `TriggerScript.log` to 0 bytes to free game memory. |
+| **Progress** | `@@PROG\|<Current>\|<Total>\|<Found>` | Updates the console progress bar. |
+| **Clear Log** | `@@CLEAR_LOG` | Truncates `TriggerScript.log` to 0 bytes (legacy, may discard unread commands). |
 | **Close JSON** | `@@CLOSE_JSON\|<Key>` | Writes the closing `]` bracket and flushes the file to disk. |
 
 ---
 
-## 3. Detailed Command Breakdown
+## 3. Sparse ID exports
 
-### 3.1. `@@OPEN_JSON` — Initialize a JSON Stream
-Opens or overwrites a target `.json` file on your hard drive and associates it with a unique stream identifier (`<Key>`).
+Use [Script.lua](MiniConsole/LuaScripts/Script.lua) as the current example. Set
+`OUTPUT_PATH`, choose the API pair and set the inclusive range. For 100,000 IDs
+starting at 1, set `END_ID = 100000`. The default still scans 1 through 600000.
+Keep `REQUIRE_DESC` true to exclude empty descriptions.
 
-* **Syntax**: `@@OPEN_JSON|<Key>|<FullPath>`
-* **Parameters**:
-  * `<Key>`: A case-insensitive identifier for the stream (e.g., `ITEMS`, `BLOCKS`, `MOBS`).
-  * `<FullPath>`: The absolute Windows file path. Remember to escape backslashes (`\\`) inside Lua strings.
-* **Example**:
-  ```lua
-  local STREAM_KEY = "Blocks"
-  local OUTPUT_PATH = "F:/Mini World Items/Blocks.json"
-  
-  local START_ID = 1
-  local END_ID = 600000
-  
-  local SCAN_PER_FRAME = 5000    -- Number of empty IDs to scan per frame
-  local ITEMS_PER_FRAME = 20     -- Yield frame after printing 20 valid items to prevent I/O buffer overflow
-  local CLEAR_LOG_INTERVAL = 200 -- Truncate TriggerScript.log every 200 valid items
-  local REQUIRE_DESC = true      -- Set to false to include blocks/items with empty descriptions
-  
-  -- 1. Items:
-  -- local getDefName = function(id) return Item:getItemName(id) end
-  -- local getDefDesc = function(id) return Item:getItemDesc(id) end
-  
-  -- 2. Blocks:
-  local getDefName = function(id) return Block:GetBlockDefName(id) end
-  local getDefDesc = function(id) return Block:GetBlockDefDesc(id) end
-  
-  -- 3. Creatures:
-  -- local getDefName = function(id) return Creature:GetMonsterDefName(id) end
-  -- local getDefDesc = function(id) return Creature:GetMonsterDefDesc(id) end
-  
-  local gsub = string.gsub
-  local format = string.format
-  local tostring = tostring
-  
-  local function escapeJSON(str)
-      if not str then return "" end
-      str = tostring(str)
-      str = gsub(str, "\\", "\\\\")
-      str = gsub(str, "\"", "\\\"")
-      str = gsub(str, "\n", "\\n")
-      str = gsub(str, "\r", "")
-      return str
-  end
-  
-  local function RunLosslessScraper()
-      print(format("[Script] Starting data extraction for [%s]...", STREAM_KEY))
-      print(format("@@OPEN_JSON|%s|%s", STREAM_KEY, OUTPUT_PATH))
-  
-      local scanCounter = 0
-      local framePrintCounter = 0
-      local validCount = 0
-  
-      for id = START_ID, END_ID do
-          local resName, name = getDefName(id)
-  
-          if resName == 0 and name and name ~= "" and name ~= "nil" and name ~= "Phiên bản game quá cũ" then
-              local resDesc, desc = getDefDesc(id)
-              local safeDesc = (resDesc == 0 and desc) and desc or ""
-  
-              if (not REQUIRE_DESC) or (safeDesc ~= "") then
-                  validCount = validCount + 1
-                  framePrintCounter = framePrintCounter + 1
-  
-                  local jsonPayload = format('@@JSON_BATCH|%s|{"id": %d, "name": "%s", "desc": "%s"}', 
-                      STREAM_KEY, id, escapeJSON(name), escapeJSON(safeDesc))
-                  print(jsonPayload)
-  
-                  if framePrintCounter >= ITEMS_PER_FRAME then
-                      threadpool:wait(0)
-                      framePrintCounter = 0
-                      scanCounter = 0
-                  end
-  
-                  if validCount % CLEAR_LOG_INTERVAL == 0 then
-                      print(format("@@PROG|%d|%d|%d", id, END_ID, validCount))
-                      threadpool:wait(0.1)
-                      print("@@CLEAR_LOG")
-                      threadpool:wait(0.2)
-                      scanCounter = 0
-                      framePrintCounter = 0
-                  end
-              end
-          end
-  
-          scanCounter = scanCounter + 1
-  
-          if scanCounter >= SCAN_PER_FRAME then
-              print(format("@@PROG|%d|%d|%d", id, END_ID, validCount))
-              threadpool:wait(0)
-              scanCounter = 0
-              framePrintCounter = 0
-          end
-      end
-  
-      threadpool:wait(0.2)
-      print(format("@@PROG|%d|%d|%d|FORCE", END_ID, END_ID, validCount))
-      print(format("@@CLOSE_JSON|%s", STREAM_KEY))
-      threadpool:wait(0.2)
-      print("@@CLEAR_LOG")
-      print(format("[Script] Extraction completed! Total valid records: %d.", validCount))
-  end
-  
-  threadpool:work(RunLosslessScraper)
-```
+The script checks every ID in order. It yields after up to 5,000 lookups or
+16 data lines per frame. Each payload targets 900 bytes. A single larger
+record is sent alone and may hit the game's log line limit. Lower the budgets
+if frames stutter or lines are truncated. Escape tildes as `\u007e` inside
+strings so they cannot split a batch. The script leaves the game log intact.
+Allow disk space for the log and the JSON file.
+
+Progress supports `@@PROG|scanned|total|found|LIVE|key` and a final
+`@@PROG|scanned|total|found|FORCE|key` before closing. Scanned is relative to
+the start of the range. Written counts records accepted by the buffered writer.
+Wait for the closed-stream message before opening the file. A final count
+mismatch triggers a warning. Speed and ETA use elapsed monitor time, including
+any log backlog processed since opening the stream.
+
+Run `lua tests/sparse.lua > replay.log` from the repository root with Lua 5.4
+to check 100,000 mocked lookups, 2,000 matches, batching and progress.
