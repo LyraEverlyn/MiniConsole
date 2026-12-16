@@ -24,6 +24,8 @@ namespace MiniConsole.Services
             }
         }
 
+        public JsonStreamState? GetStream(string key) => _activeStreams.GetValueOrDefault(key);
+
         public void OpenStream(string fileKey, string fullPath)
         {
             try
@@ -39,10 +41,7 @@ namespace MiniConsole.Services
                     CloseStream(fileKey);
                 }
 
-                var writer = new StreamWriter(fullPath, false, new UTF8Encoding(false), 65536)
-                {
-                    AutoFlush = true
-                };
+                var writer = new StreamWriter(fullPath, false, new UTF8Encoding(false), 65536);
                 writer.WriteLine("[");
 
                 _activeStreams[fileKey] = new JsonStreamState(writer, fullPath);
@@ -72,7 +71,8 @@ namespace MiniConsole.Services
                         state.Writer.WriteLine(",");
                     }
 
-                    state.Writer.Write("  " + trimmed);
+                    state.Writer.Write("  ");
+                    state.Writer.Write(trimmed);
                     state.IsFirstItem = false;
                     state.WrittenCount++;
                 }
@@ -93,8 +93,8 @@ namespace MiniConsole.Services
             {
                 state.Writer.WriteLine();
                 state.Writer.WriteLine("]");
-                state.Dispose();
                 _activeStreams.Remove(fileKey);
+                state.Dispose();
 
                 ConsoleRenderer.PrintSystemEvent(
                     $"[JSON Engine] Closed stream [{fileKey}]. Total records written: {state.WrittenCount:N0}.",

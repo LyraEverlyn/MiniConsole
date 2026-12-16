@@ -64,34 +64,42 @@ namespace MiniConsole.Views
             Console.ResetColor();
         }
 
-        public static void RenderProgressBar(long current, long total, string statusInfo, bool forceRender = false)
+        public static void RenderProgressBar(long current, long total, long found, long written,
+            double seconds, bool final)
         {
-            if (!forceRender && UiThrottleTimer.ElapsedMilliseconds < 50)
-            {
-                return;
-            }
+            if (!final && current != 0 && UiThrottleTimer.ElapsedMilliseconds < 100) return;
             UiThrottleTimer.Restart();
 
-            if (total <= 0) total = 1;
-            double percent = Math.Min(100.0, (double)current / total * 100.0);
-
-            const int barWidth = 25;
-            int filled = (int)Math.Round(percent / 100.0 * barWidth);
-            string bar = new string('█', filled) + new string('░', barWidth - filled);
-
-            Console.ForegroundColor = ConsoleColor.Cyan;
-            string output = $"\r[{bar}] {percent,6:F2}% | ID: {current:N0}/{total:N0} | {statusInfo}";
-
-            int padWidth = Math.Max(0, Console.WindowWidth - 1);
-            if (output.Length < padWidth)
+            double fraction = Math.Clamp((double)current / total, 0, 1);
+            int width = Console.IsOutputRedirected ? 120 : Math.Max(1, Console.WindowWidth - 1);
+            string line = $"{fraction:P1} | Found {found:N0} | Written {written:N0}";
+            string scan = $" | Scan {current:N0}/{total:N0}";
+            if (line.Length + scan.Length <= width) line += scan;
+            if (seconds > 0 && current > 0)
             {
-                output = output.PadRight(padWidth);
+                double rate = current / seconds;
+                string speed = $" | {rate:N0} ID/s";
+                if (line.Length + speed.Length <= width) line += speed;
+                string eta = final ? $" | {seconds:F1}s" : $" | ETA {Math.Ceiling((total - current) / rate):N0}s";
+                if (line.Length + eta.Length <= width) line += eta;
             }
 
-            Console.Write(output);
+            int size = Math.Min(24, width - line.Length - 3);
+            if (size >= 8)
+            {
+                int filled = (int)(fraction * size);
+                line = "[" + new string('█', filled) + new string('░', size - filled) + "] " + line;
+            }
+            if (Console.IsOutputRedirected)
+            {
+                Console.WriteLine(line);
+                return;
+            }
+            Console.ForegroundColor = ConsoleColor.Cyan;
+            Console.Write("\r" + (line.Length > width ? line[..width] : line.PadRight(width)));
             Console.ResetColor();
-
             _isProgressBarActive = true;
+            if (final) ClearProgressBarLine();
         }
 
         public static void ClearProgressBarLine()
